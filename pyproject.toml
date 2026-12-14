@@ -1,0 +1,57 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "industrial-kpi-engine"
+version = "0.1.0"
+description = "Standalone industrial KPI computation engine"
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Industrial KPI Engine Contributors" }]
+dependencies = [
+  "pydantic>=2.10,<3",
+  "PyYAML>=6.0.2,<7",
+  "structlog>=24.4,<26",
+  "tzdata>=2024.2; platform_system == 'Windows'",
+]
+
+[project.optional-dependencies]
+mssql = ["pyodbc>=5.2,<6", "SQLAlchemy>=2.0,<3", "sqlglot>=27.29,<28"]
+staging = ["duckdb>=1.4.3,<2", "pyarrow>=19,<20", "pytz>=2025.2"]
+sql = ["sqlglot>=27.29,<28", "duckdb>=1.4.3,<2", "pyarrow>=19,<20", "pytz>=2025.2"]
+state = ["rocksdict==0.3.29", "numpy>=2.2,<2.3"]
+execution = ["numba>=0.61.2,<0.62", "confluent-kafka>=2.10,<3", "boto3>=1.36,<2"]
+dev = [
+  "mypy>=1.13,<2",
+  "pytest>=8.3,<9",
+  "pytest-cov>=6,<7",
+  "ruff>=0.8,<1",
+  "types-PyYAML>=6.0.12,<7",
+]
+
+[project.scripts]
+industrial-kpi-engine = "industrial_kpi_engine.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/industrial_kpi_engine"]
+
+[tool.pytest.ini_options]
+addopts = "-ra --strict-config --strict-markers"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "kpis", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+packages = ["industrial_kpi_engine"]
+mypy_path = "src"
+

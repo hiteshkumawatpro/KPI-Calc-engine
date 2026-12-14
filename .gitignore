@@ -1,0 +1,45 @@
+# Installed dependencies and compiled packages
+/runtime/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+
+# Live state and generated output
+/storage/
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.sqlite3
+*.parquet
+*.log
+*.log.*
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+/config/*.yaml
+/config/*.yml
+/config/*.properties
+/config/*.json
+/config/*.toml
+!/config/*.example
+*.pem
+*.key
+*.pfx
+
+# Local tooling
+.coverage
+.coverage.*
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+/htmlcov/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

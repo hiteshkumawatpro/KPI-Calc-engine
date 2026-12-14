@@ -1,0 +1,87 @@
+# Copy into a separate configuration directory and add mssql.sources from your site.
+# The five tables must be readable through the primary-production SQL Server connection.
+calendar:
+  timezone: Asia/Kolkata
+  production_day_start: "07:00:00"
+
+shifts:
+  shifts:
+    - {id: shift_a, name: Shift A, start: "07:00:00", end: "15:00:00"}
+    - {id: shift_b, name: Shift B, start: "15:00:00", end: "23:00:00"}
+    - {id: shift_c, name: Shift C, start: "23:00:00", end: "07:00:00"}
+
+cdc:
+  poll_interval_seconds: 300
+
+duckdb:
+  path: storage/duckdb/master-compound.duckdb
+  tables:
+    mm_o_productionm:
+      source_id: primary-production
+      database: MESInterface
+      schema_name: MM
+      source_table: O_productionM
+      primary_key: [productionID]
+      event_timestamp: dtandTime
+      required_columns: [productionID, dtandTime, machineName, itemCode, batchWeight]
+      allow_lossy_columns: [productionID, machineName, itemCode]
+      cdc_enabled: false
+      poll_window_days: 7
+    compound_bom:
+      source_id: primary-production
+      database: MESInterface
+      schema_name: dbo
+      source_table: BOM
+      primary_key: [TableID]
+      required_columns: [TableID, PLCBOMName, MaterialCode_O, Revision]
+      allow_lossy_columns: [PLCBOMName, MaterialCode_O, Revision]
+      cdc_enabled: false
+      poll_full: true
+    compound_item_master:
+      source_id: primary-production
+      database: SmartIIOTQA
+      schema_name: dbo
+      source_table: tblItemMaster
+      primary_key: [ItemID]
+      required_columns: [ItemID, ItemCode, CreatedDate, MCategoryID, UOM_ID]
+      allow_lossy_columns: [ItemID, ItemCode, MCategoryID]
+      cdc_enabled: false
+      poll_full: true
+    compound_category_master:
+      source_id: primary-production
+      database: SmartIIOTQA
+      schema_name: dbo
+      source_table: tblMaterialCategoryMaster
+      primary_key: [ID]
+      required_columns: [ID, MESName]
+      allow_lossy_columns: [MESName]
+      cdc_enabled: false
+      poll_full: true
+    compound_unit_master:
+      source_id: primary-production
+      database: SmartIIOTQA
+      schema_name: dbo
+      source_table: tblUnitMaster
+      primary_key: [id]
+      required_columns: [id, name]
+      allow_lossy_columns: [name]
+      cdc_enabled: false
+      poll_full: true
+
+calengine:
+  cutoff_days: 2
+  state_path: storage/rocksdb/master-compound
+  kpis:
+    master_compound_production:
+      enabled: true
+      sources:
+        - [primary-production, MESInterface, MM, O_productionM]
+        - [primary-production, MESInterface, dbo, BOM]
+        - [primary-production, SmartIIOTQA, dbo, tblItemMaster]
+        - [primary-production, SmartIIOTQA, dbo, tblMaterialCategoryMaster]
+        - [primary-production, SmartIIOTQA, dbo, tblUnitMaster]
+
+ipc:
+  duckdb_port: 50741
+  calengine_port: 50742
+  run_directory: storage/runtime/master-compound

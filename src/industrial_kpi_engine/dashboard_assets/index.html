@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="console-token" content="__CONSOLE_TOKEN__"><title>KPI Engine</title>
+  <link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+</head>
+<body>
+  <aside>
+    <a class="brand" href="#overview"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>KPI Engine</span></a>
+    <nav aria-label="Dashboard"><a href="#overview">Overview</a><a href="#duckdb">DuckDB</a><a href="#kpis">KPI library</a><a href="#engine">Calculation engine</a><a href="#results">RocksDB results</a><a href="#apis">APIs</a><a href="#query-testing">Query testing</a><a href="#settings">Settings</a></nav>
+    <section class="resource-panel" aria-label="Resource usage">
+      <div class="resource-heading"><h2>Resource usage</h2><button id="resource-toggle" type="button" aria-label="Resource monitoring" aria-pressed="false" aria-controls="resource-usage">Off</button></div>
+      <table id="resource-usage" class="resource-usage" hidden>
+        <thead><tr><th scope="col">Component</th><th scope="col">RAM</th><th scope="col">Disk</th></tr></thead>
+        <tbody>
+          <tr><th scope="row" title="DuckDB managed buffers and database file plus WAL">DuckDB</th><td id="duckdb-ram">—</td><td id="duckdb-disk">—</td></tr>
+          <tr><th scope="row" title="RocksDB block cache and write buffers, plus database files">RocksDB</th><td id="rocksdb-ram">—</td><td id="rocksdb-disk">—</td></tr>
+          <tr><th scope="row" title="Active cycle-local query cache">Cache</th><td id="cache-ram">—</td><td id="cache-disk">—</td></tr>
+        </tbody>
+      </table>
+      <p id="resource-note" class="resource-note" role="status">Monitoring off</p>
+    </section>
+  </aside>
+  <main>
+    <header class="top"><span>Dashboard</span><div class="actions">
+      <div class="service-tracker" role="status" aria-label="Live service status">
+        <div class="service-pill" data-service="duckdb" data-state="unknown"><span class="service-dot" aria-hidden="true"></span><strong>DuckDB</strong><span data-state-label>Checking</span></div>
+        <div class="service-pill" data-service="calengine" data-state="unknown"><span class="service-dot" aria-hidden="true"></span><strong>Calculation engine</strong><span data-state-label>Checking</span></div>
+        <div class="service-pill" data-service="api" data-state="unknown"><span class="service-dot" aria-hidden="true"></span><strong>Results API</strong><span data-state-label>Checking</span></div>
+      </div>
+      <span id="zone"></span><button id="refresh">Refresh</button></div></header>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="overview" class="page">
+      <div class="intro"><h1>Pipeline overview</h1><p>Replication, calculation and saved shift results.</p></div>
+      <div class="metrics" id="overview-metrics"></div>
+      <div class="grid"><article class="panel"><div class="panel-head"><div><h2>DuckDB replication</h2><p id="overview-sync"></p></div><a href="#duckdb">Manage replication</a></div><div id="overview-tables"></div></article>
+        <article class="panel"><div class="panel-head"><div><h2>Calculation queue</h2><p id="overview-cycle"></p></div><a href="#engine">Manage engine</a></div><div id="overview-jobs"></div></article></div>
+      <article class="panel"><div class="panel-head"><div><h2>Recent saved shifts</h2><p id="overview-results-title"></p></div><a href="#results">Browse results</a></div><div id="overview-results"></div></article>
+    </section>
+    <section id="duckdb" class="page" hidden>
+      <div class="intro split"><div><h1>DuckDB replication</h1><p>Manage staged tables and monitor their last sync.</p></div><div class="actions"><button data-control="duckdb:start">Start</button><button data-control="duckdb:stop">Stop</button><button class="primary" data-control="duckdb:sync">Sync now</button></div></div>
+      <div class="section-tabs" role="tablist" aria-label="DuckDB configuration">
+        <button id="duck-staging-tab" role="tab" aria-selected="true" aria-controls="duck-staging">Staging</button>
+        <button id="duck-sources-tab" role="tab" aria-selected="false" aria-controls="duck-sources" tabindex="-1">DB Sources</button>
+      </div>
+      <div id="duck-staging" role="tabpanel" aria-labelledby="duck-staging-tab">
+      <div class="metrics" id="duck-metrics"></div>
+      <article class="panel"><div class="panel-head"><div><h2>Replication settings</h2><p>Apply a new poll interval live. Restart DuckDB for staging path, worker or table changes.</p></div><button data-control="duckdb:reload">Apply poll interval</button></div>
+        <form id="replication-form" class="form-row"><label>Staging file<input id="duck-path" required></label><label>Threads<input id="duck-threads" type="number" min="1" required></label><label>Memory limit<input id="duck-memory" required></label><label>Max connections<input id="duck-connections" type="number" min="2" required></label><label>Poll interval (seconds)<input id="duck-interval" type="number" min="1" required></label><button class="primary">Save settings</button></form>
+      </article>
+      <article class="panel"><div class="panel-head"><div><h2>Staging tables</h2><p>Row event is source event time. CDC applied time is when replication recorded a row change.</p></div><div class="actions"><a href="#settings">DuckDB settings</a><button id="new-table">Add table</button></div></div><div id="tables"></div></article>
+      <article id="table-panel" class="panel" hidden><div class="panel-head"><div><h2>Table configuration</h2><p>Restart replication after changing table settings.</p></div><button id="close-table">Close</button></div><form id="table-form"><label>Table ID<input id="table-name" required pattern="[a-z_][a-z0-9_]*"></label><label>Table YAML<textarea id="table-yaml" rows="13" spellcheck="false" required></textarea></label><button class="primary">Save table</button></form></article>
+      </div>
+      <div id="duck-sources" role="tabpanel" aria-labelledby="duck-sources-tab" hidden>
+        <article class="panel"><div class="panel-head"><div><h2>SQL Server sources</h2><p>DuckDB stages tables from these connections.</p></div><button id="new-source" class="primary">Add source</button></div><div id="db-sources"></div></article>
+        <article id="source-panel" class="panel" hidden>
+          <div class="panel-head"><div><h2 id="source-title">Source configuration</h2><p id="source-file"></p></div><button id="close-source">Close</button></div>
+          <form id="source-form"><label>Source YAML<textarea id="source-yaml" rows="15" spellcheck="false" required></textarea></label><p class="source-help">Leave masked credential values as-is to keep them. For an environment-configured connection, use the corresponding <code>_env</code> fields.</p><button class="primary">Validate and save source</button></form>
+        </article>
+      </div>
+    </section>
+    <section id="kpis" class="page" hidden>
+      <div class="intro split"><div><h1>KPI library</h1><p>Import and edit the DuckDB SQL used for shift calculations.</p></div><div class="actions"><button id="discover-kpis">Discover source tables</button><button class="primary" id="pick-sql">Import SQL files</button><input id="sql-files" type="file" accept=".sql" multiple hidden></div></div>
+      <div class="grid editor-grid"><article class="panel"><h2>SQL files</h2><div id="kpi-files" class="filelist"></div></article><article class="panel"><div class="panel-head"><div><h2 id="editor-title">SQL editor</h2><p id="editor-file">Select a KPI SQL file.</p></div><button id="save-sql" class="primary" disabled>Save SQL</button></div><label class="sr" for="sql-editor">KPI SQL</label><textarea id="sql-editor" rows="24" spellcheck="false" disabled></textarea></article></div>
+    </section>
+    <section id="engine" class="page" hidden>
+      <div class="intro split"><div><h1>Calculation engine</h1><p>Schedule shift KPIs and track each calculation cycle.</p></div><div class="actions"><button data-control="calengine:start">Start</button><button data-control="calengine:stop">Stop</button><button class="primary" data-control="calengine:calculate">Calculate now</button></div></div>
+      <div class="metrics" id="engine-metrics"></div>
+      <article class="panel"><div class="panel-head"><div><h2>Cycle settings</h2><p>Each cycle finishes before the next starts. Increasing workers requires restarting both services.</p></div><button data-control="calengine:reload">Apply saved settings</button></div><form id="engine-form" class="form-row"><label>Cycle interval (minutes)<input id="interval" type="number" min="1" required></label><label>Workers<input id="workers" type="number" min="1" max="128" required></label><label>Default cutoff (days)<input id="cutoff" type="number" min="1" required></label><button class="primary">Save settings</button></form></article>
+      <article class="panel"><div class="panel-head"><div><h2>Engine KPIs</h2><p>Refresh registers new SQL files as disabled. A counter of 2 runs a KPI every second scheduled cycle.</p></div><button id="sync-kpis">Refresh KPI list</button></div><div id="engine-kpis"></div></article>
+    </section>
+    <section id="results" class="page" hidden>
+      <div class="intro"><h1>RocksDB results</h1><p>Browse saved shifts and inspect the rows in a result.</p></div>
+      <article class="panel"><form id="results-form" class="form-row"><label>KPI<select id="results-kpi" required></select></label><label>From production date<input id="results-from" type="date"></label><label>To production date<input id="results-to" type="date"></label><label>Shift<select id="results-shift"></select></label><button class="primary">Apply filters</button></form><p id="result-checkpoint" class="muted"></p><div id="shift-results"></div></article>
+      <article class="panel" id="result-detail" hidden><div class="panel-head"><div><h2 id="detail-title">Result rows</h2><p id="row-count"></p></div><div class="actions"><button id="rows-prev">Previous</button><button id="rows-next">Next</button></div></div><form id="row-form" class="form-row"><label>Filter result rows<input id="row-search" maxlength="120" placeholder="Machine, item code or value"></label><button>Search</button></form><div id="rows"></div></article>
+    </section>
+    <section id="apis" class="page" hidden>
+      <div class="intro"><h1>APIs</h1></div>
+      <article class="panel">
+        <div class="panel-head"><div><h2>Data API</h2><p id="api-address"></p></div><div class="actions"><span id="api-status" role="status"></span><button id="api-toggle" type="button" aria-label="Data API" aria-pressed="false" disabled>Off</button></div></div>
+        <p id="api-error" class="muted" hidden></p>
+        <div id="api-links" class="actions" hidden><a id="api-health" target="_blank" rel="noopener">Check listener health</a></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><div><h2>API users and tokens</h2><p>Create API users, issue tokens, and revoke access.</p></div></div>
+        <p id="api-access-error" role="status" hidden></p>
+        <div id="api-access-controls" hidden>
+          <form id="api-user-form" class="form-row">
+            <label>New API user<input id="api-user-name" required maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}" autocomplete="off"></label>
+            <button class="primary">Add user</button>
+          </form>
+          <div id="api-users"></div>
+          <form id="api-token-form" class="form-row">
+            <label>API user<select id="api-token-user" required></select></label>
+            <label>Access<select id="api-token-scope"><option value="kpi">KPI results</option><option value="duckdb">All registered DuckDB tables</option><option value="both">KPI results and DuckDB tables</option></select></label>
+            <label>Validity<select id="api-token-duration"><option value="1">1 hour</option><option value="24" selected>24 hours</option><option value="168">7 days</option><option value="720">30 days</option><option value="lifetime">Lifetime</option></select></label>
+            <button class="primary">Generate token</button>
+          </form>
+          <div id="api-new-token" hidden>
+            <label>Copy this token now. It will only be shown once.
+              <input id="api-token-value" type="text" readonly autocomplete="off" spellcheck="false">
+            </label>
+            <button id="api-hide-token" type="button">Hide token</button>
+          </div>
+          <div id="api-tokens"></div>
+        </div>
+      </article>
+      <article class="panel">
+        <h2>Using the API</h2>
+        <ol>
+          <li>Add an API user and generate a token with the access and validity you need. Disabling a user revokes their tokens.</li>
+          <li>Enable the Data API above. Use the displayed API address when connecting from another machine.</li>
+          <li>In Postman, choose Bearer Token under Authorization. In curl, use the header shown below. Substitute your token and URL-encode parameter values.</li>
+        </ol>
+        <h3>Saved KPI results</h3>
+        <pre id="api-kpi-command"></pre>
+        <p>Use a single production date or inclusive <code>from</code> and <code>to</code> dates. Choose shift A, B, C, or all. Use <code>next_offset</code> and the same <code>result_version</code> to continue.</p>
+        <h3>Raw DuckDB rows</h3>
+        <pre id="api-raw-command"></pre>
+        <p>Start DuckDB from the portal. Use the table list to find its four identifiers. For more rows, pass <code>next_offset</code> as <code>offset</code> and include the returned <code>version</code>. Tables without a staged primary key return only the first page.</p>
+        <p>HTTP 401 means the token is missing, expired or revoked. HTTP 403 means the token lacks access. After HTTP 409, restart at offset 0.</p>
+      </article>
+    </section>
+    <section id="query-testing" class="page" hidden>
+      <div class="intro"><h1>Query testing</h1><p>Compare a live SQL Server query with saved KPI shift results.</p></div>
+      <div class="grid">
+        <article class="panel">
+          <div class="panel-head"><div><h2>Live MSSQL</h2><p>Use database.schema.table names to run SQL across databases.</p></div></div>
+          <form id="mssql-query-form">
+            <div class="form-row"><label>Source<select id="query-source"></select></label><label>Default database<select id="query-database"></select></label><label>SQL dialect<select id="query-dialect"><option value="duckdb">DuckDB KPI SQL</option><option value="tsql">SQL Server</option></select></label></div>
+            <div class="form-row"><label>Period start<input id="query-start" type="datetime-local" step="1"></label><label>Period end<input id="query-end" type="datetime-local" step="1"></label></div>
+            <p id="query-period-help" class="muted query-summary"></p>
+            <label>Read-only query<textarea id="mssql-query" rows="11" spellcheck="false" maxlength="100000" required placeholder="SELECT … WHERE event_time >= :period_start AND event_time < :period_end"></textarea></label>
+            <button class="primary">Run MSSQL query</button>
+          </form>
+          <p id="mssql-query-summary" class="muted query-summary" role="status"></p>
+          <div id="mssql-query-rows"></div>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><div><h2>Saved RocksDB results</h2><p>Pick a KPI, production date, and shift.</p></div></div>
+          <form id="saved-query-form" class="form-row"><label>KPI<select id="query-kpi" required></select></label><label>Production date<input id="query-date" type="date"></label><label>Shift<select id="query-shift"></select></label><button class="primary">Load saved results</button></form>
+          <p id="saved-query-summary" class="muted query-summary" role="status"></p>
+          <div id="saved-query-rows"></div>
+          <div id="saved-query-pages" class="actions end" hidden><button id="saved-query-prev" type="button">Previous</button><button id="saved-query-next" type="button">Next</button></div>
+        </article>
+      </div>
+    </section>
+    <section id="settings" class="page" hidden>
+      <div class="intro"><h1>Repository settings</h1><p>Edit the same YAML files used by the native services. Stored credentials are masked.</p></div>
+      <article class="panel"><div class="panel-head"><div><h2>Configuration YAML</h2><p>Saving normalizes formatting and comments. Restart the affected service for startup settings.</p></div><button id="load-config">Reload from disk</button></div><form id="config-form"><label>Configuration file<select id="config-file"></select></label><label>YAML<textarea id="config-editor" rows="25" spellcheck="false" required></textarea></label><button class="primary">Validate and save</button></form></article>
+    </section>
+  </main>
+  <dialog id="table-data-dialog" aria-labelledby="table-data-title">
+    <div class="panel-head"><div><h2 id="table-data-title">Staged table data</h2><p id="table-data-source"></p></div><button id="close-table-data" type="button">Close</button></div>
+    <form id="table-data-form" class="form-row">
+      <div id="table-data-filters"></div>
+      <label>Primary key order<select id="table-data-order"><option value="asc">Ascending</option><option value="desc">Descending</option></select></label>
+      <button id="table-data-apply" type="submit" class="primary">Apply filters</button>
+    </form>
+    <p id="table-data-summary" class="muted query-summary" role="status"></p>
+    <div id="table-data-rows"></div>
+    <div class="actions end" id="table-data-pages" hidden><button id="table-data-prev" type="button">Previous</button><button id="table-data-next" type="button">Next</button></div>
+  </dialog>
+  <dialog id="table-cdc-dialog" aria-labelledby="table-cdc-title">
+    <div class="panel-head"><div><h2 id="table-cdc-title">Start table CDC</h2><p id="table-cdc-source"></p></div></div>
+    <form id="table-cdc-form">
+      <label>Startup mode<select id="table-cdc-mode">
+        <option value="snapshot">Snapshot baseline + continuous CDC</option>
+        <option value="changes">CDC from now</option>
+        <option value="append">CDC from now (append-only)</option>
+      </select></label>
+      <p id="table-cdc-hint" class="muted"></p>
+      <label id="table-cdc-controlled-field" class="check"><input id="table-cdc-controlled" type="checkbox"> I confirm source writes and schema changes are paused and CDC has drained.</label>
+      <label id="table-cdc-replace-field" class="check"><input id="table-cdc-replace" type="checkbox"> Archive the existing DuckDB copy and replace the active replica.</label>
+      <p id="table-cdc-error" role="alert" hidden></p>
+      <div class="actions end"><button id="cancel-table-cdc" type="button">Cancel</button><button class="primary">Start CDC</button></div>
+    </form>
+  </dialog>
+  <dialog id="delete-table-dialog" aria-labelledby="delete-table-title">
+    <div class="panel-head"><div><h2 id="delete-table-title">Delete staging table</h2><p id="delete-table-source"></p></div></div>
+    <p>Remove this entry from config.yaml and delete its staged rows in DuckDB.</p>
+    <p id="delete-table-kpis" hidden></p>
+    <p id="delete-table-error" role="alert" hidden></p>
+    <form id="delete-table-form" class="actions end">
+      <button id="cancel-delete-table" type="button" autofocus>Cancel</button>
+      <button id="confirm-delete-table" type="submit" class="danger">Delete staging table</button>
+    </form>
+  </dialog>
+  <dialog id="discover-dialog" aria-labelledby="discover-title">
+    <div class="panel-head">
+      <div><h2 id="discover-title">Discover source tables</h2><p>Check saved KPI SQL against SQL Server schema metadata.</p></div>
+      <button id="close-discover" type="button">Close</button>
+    </div>
+    <form id="discover-form" class="form-row">
+      <label>KPI scope<select id="discover-scope"></select></label>
+      <label>Default retention (days)<input id="retention" type="number" value="7" min="1" max="3660" required></label>
+    </form>
+    <p id="discover-note" hidden></p>
+    <div id="discover-review" hidden>
+      <div id="discovery-kpi-checks"></div>
+      <div id="discovered-catalog"></div>
+      <details id="discovery-yaml"><summary>Proposed YAML</summary><pre id="discover-preview"></pre></details>
+    </div>
+    <div class="discovery-footer">
+      <p id="discovery-apply-status" role="status"></p>
+      <div class="actions discovery-footer-controls">
+        <label class="check"><input id="allow-lossy" type="checkbox" form="discover-form"> Allow lossy column mappings</label>
+        <div class="actions">
+          <button id="preview-discover" type="submit" form="discover-form">Preview</button>
+          <button id="apply-discover" type="button" class="primary" aria-describedby="discovery-apply-status" disabled>Apply all to config.yaml</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

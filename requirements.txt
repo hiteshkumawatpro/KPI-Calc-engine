@@ -1,0 +1,2 @@
+-c requirements-dev.lock
+-e .[mssql,staging,sql,state,execution]

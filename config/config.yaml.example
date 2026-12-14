@@ -1,0 +1,19 @@
+# Copy to config/config.yaml on a fresh installation.
+# Register your own SQL Server sources and tables before enabling KPIs.
+calendar:
+  timezone: Asia/Kolkata
+  production_day_start: "06:00:00"
+
+shifts:
+  shifts:
+    - {id: shift_a, name: Shift A, start: "06:00:00", end: "14:00:00"}
+    - {id: shift_b, name: Shift B, start: "14:00:00", end: "22:00:00"}
+    - {id: shift_c, name: Shift C, start: "22:00:00", end: "06:00:00"}
+
+mssql:
+  sources: []
+  tables: []
+
+results_api:
+  host: 127.0.0.1
+  port: 8767
