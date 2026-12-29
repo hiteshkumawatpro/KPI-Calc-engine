@@ -49,7 +49,9 @@ used separately, commits state and outbox entries together and acknowledges afte
 CDC uses LSNs for updates and deletes. The journal retains both row images where the capture
 supports them, including changes that move a row between production periods. The scheduled
 calculator recomputes shifts within its cutoff. It preserves an already-complete shift when
-the cutoff clips its start and the SQL is unchanged. Older results can require a separate
+the cutoff clips its start and both the SQL and schedule are unchanged. When timing changes,
+the recalculated production date and shift ID replace the previous result atomically with
+the KPI checkpoint. Older results can require a separate
 rebuild if late corrections land beyond the cutoff.
 
 ## Idempotency and versions

@@ -61,11 +61,13 @@ def read_saved_results(
         key = None
     if key is not None:
         client = LocalClient(config.ipc.calengine_port, key, min(15, config.ipc.timeout_seconds))
+        fields = {"from": query.first.isoformat(), "to": query.last.isoformat()}
+        if query.result_version is not None:
+            fields["result_version"] = str(query.result_version)
         try:
             return client.request(
-                "results_page", kpi=query.kpi, shift=query.shift,
-                **{"from": query.first.isoformat(), "to": query.last.isoformat()},
-                offset=query.offset, limit=query.limit,
+                "results_page", kpi=query.kpi, shift=query.shift, offset=query.offset,
+                limit=query.limit, **fields,
             )
         except LocalEngineStopped:
             pass
@@ -193,10 +195,6 @@ class ResultsHandler(BaseHTTPRequestHandler):
             filters = parse_qs(path.query, keep_blank_values=True, max_num_fields=len(_FILTERS))
             if filters.keys() - _FILTERS or any(len(values) != 1 for values in filters.values()):
                 raise KPIEngineError("Use one value for each supported results filter")
-            expected = filters.pop("result_version", None)
-            expected_version = int(expected[0]) if expected else None
-            if expected_version is not None and not 0 < expected_version < 2**64:
-                raise KPIEngineError("Provide a positive saved result_version")
             query = ResultsQuery.parse({key: values[0] for key, values in filters.items()}, calendar)
         except ValueError:
             self._json({"error": "Invalid results filters"}, HTTPStatus.BAD_REQUEST)
@@ -209,7 +207,7 @@ class ResultsHandler(BaseHTTPRequestHandler):
         except (KPIEngineError, OSError, OverflowError) as exc:
             self._unavailable(exc)
             return
-        if expected_version is not None and results["result_version"] != expected_version:
+        if query.result_version is not None and results["result_version"] != query.result_version:
             self._json({"error": "Results changed. Start again at offset 0.",
                         "result_version": results["result_version"]}, HTTPStatus.CONFLICT)
         else:

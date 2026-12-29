@@ -20,11 +20,12 @@ from industrial_kpi_engine.core.logging import get_logger
 from industrial_kpi_engine.models.common import TabularValue
 from industrial_kpi_engine.models.state import KPIStateCommit, PeriodState
 from industrial_kpi_engine.runtime_ipc import LocalClient, LocalServer, send
-from industrial_kpi_engine.state_engine.result_browser import ResultsQuery, browse, read_results_page
+from industrial_kpi_engine.state_engine.period_store import VARIABLE_SHIFT
+from industrial_kpi_engine.state_engine.result_browser import ResultsQuery, ResultsReader, browse
 from industrial_kpi_engine.state_engine.rocksdb_manager import RocksDBManager
 from industrial_kpi_engine.state_engine.state_store import StateStore
 
-_CATEGORY = "variable_shift"
+_CATEGORY = VARIABLE_SHIFT
 _STATE_FIELDS = {
     "sum": {"sum"},
     "count": {"count"},
@@ -74,7 +75,15 @@ class CalculationService:
         self.force_all = False
         self.forced_ids: set[str] = set()
         self.calendar = ProductionCalendar(config.calendar, config.shifts, allow_gaps=True)
+        self.results_reader = ResultsReader(state, self.calendar)
         self.shift_names = {shift.id: shift.name for shift in config.shifts.shifts}
+        schedule = {
+            "calendar": config.calendar.model_dump(mode="json"),
+            "shifts": {
+                shift.id: shift.model_dump(mode="json") for shift in config.shifts.shifts
+            },
+        }
+        self.schedule_hash = sha256(dumps(schedule, sort_keys=True).encode("utf-8")).hexdigest()
         self.status: dict[str, Any] = {"service": "calengine", "status": "running"}
 
     def handle(self, connection: Connection, request: dict[str, Any]) -> None:
@@ -113,7 +122,7 @@ class CalculationService:
             send(connection, browse(self.state, self.calendar, request))
         elif request.get("action") == "results_page":
             query = ResultsQuery.parse(request, self.calendar)
-            send(connection, read_results_page(self.state, self.calendar, query))
+            send(connection, self.results_reader.read(query))
         elif request.get("action") == "reload":
             with self.status_lock:
                 self.wake.set()
@@ -271,11 +280,14 @@ class CalculationService:
         checkpoint = self.state.get_checkpoint(id_)
         replica_id = context.get("replica_id")
         sql_hash = sha256(definition.sql.encode("utf-8")).hexdigest()
-        same_sql = True
+        same_calculation = False
         if checkpoint:
             metadata = self.state.get_kpi_metadata(id_, checkpoint.formula_version)
             if isinstance(metadata, dict):
-                same_sql = metadata.get("sql_hash") in (None, sql_hash)
+                same_calculation = (
+                    metadata.get("sql_hash") == sql_hash
+                    and metadata.get("schedule_hash") == self.schedule_hash
+                )
                 if metadata.get("replica_id") not in (None, replica_id):
                     raise KPIEngineError("Saved KPI state belongs to a different DuckDB replica")
                 prior_end = metadata.get("window_end")
@@ -291,10 +303,11 @@ class CalculationService:
                     self._progress(id_, "stopped")
                     return
                 if shift.interval.start < as_of and shift.interval.end > window_start:
-                    if same_sql and shift.interval.start < window_start:
+                    if same_calculation and shift.interval.start < window_start:
                         existing = self.state.get_period(
                             id_, _CATEGORY, shift.level, shift.interval.start,
                             formula_version=definition.config.formula_version,
+                            period_id=f"variable/{shift.id}",
                         )
                         if existing is not None:
                             saved = existing.aggregation_state.get("metadata", {})
@@ -319,8 +332,11 @@ class CalculationService:
                     result_version=revision,
                     source_version=context["version"],
                     periods=tuple(periods),
-                    metadata={"window_start": window_start, "window_end": as_of,
-                              "replica_id": replica_id, "sql_hash": sql_hash},
+                    metadata={
+                        "window_start": window_start, "window_end": as_of,
+                        "replica_id": replica_id, "sql_hash": sql_hash,
+                        "schedule_hash": self.schedule_hash,
+                    },
                     activate_formula=True,
                 )
             )

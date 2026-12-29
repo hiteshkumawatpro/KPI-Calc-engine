@@ -6,7 +6,7 @@ Use this runbook to prepare a native Windows or Linux installation, restart an e
 
 | Item | What the deployment agent needs |
 | --- | --- |
-| Host and runtime | Python 3.11 or 3.12, Microsoft ODBC Driver 18, and the driver's native platform dependencies. Run commands from the repository root. |
+| Host and runtime | Pythonf 3.11 or 3.12, Microsoft ODBC Driver 18, and the driver's native platform dependencies. Run commands from the repository root. |
 | SQL Server | For each source, record its source ID, databases, credential delivery method, and the deployment identity's catalog and data permissions. For CDC tables, verify the capture instance, required columns, and access to the retained LSN range. |
 | Storage | Durable, writable paths for `duckdb.path`, `duckdb.temp_directory`, `calengine.state_path`, and `ipc.run_directory`. Plan capacity for the database, WAL, journal, retained snapshots, temporary files, and backups. |
 | Calendar | Site timezone, production-day start, and shift IDs and boundaries. Overnight shifts belong to the production date on which they start. |

@@ -26,7 +26,7 @@ from industrial_kpi_engine.state_engine.checkpoint_store import (
     outbox_key,
     prepare_outbox,
 )
-from industrial_kpi_engine.state_engine.period_store import PeriodStore
+from industrial_kpi_engine.state_engine.period_store import PeriodStore, period_series
 from industrial_kpi_engine.state_engine.rocksdb_manager import RocksDBManager
 from industrial_kpi_engine.state_engine.serialization import (
     MISSING,
@@ -209,11 +209,14 @@ class StateStore:
         *,
         formula_version: str | None = None,
         include_invalid: bool = False,
+        period_id: str | None = None,
     ) -> PeriodState | None:
         with self._db.serialized():
             formula = self._formula(kpi_id, formula_version, include_invalid)
             return (
-                self._periods.get(kpi_id, formula, dimensions, granularity, period)
+                self._periods.get(
+                    kpi_id, formula, dimensions, granularity, period, period_id=period_id,
+                )
                 if formula
                 else None
             )
@@ -273,12 +276,13 @@ class StateStore:
                 raise StateError("An enrolled KPI must use an atomic state commit")
             if self._checkpoints.invalidated(state.kpi_id, state.formula_version):
                 raise StateError("The formula version is invalid")
-            key, value = (
-                self._buckets.prepare(state)
-                if isinstance(state, TimeBucketState)
-                else self._periods.prepare(state)
-            )
-            self._db.write_raw({key: value})
+            if isinstance(state, TimeBucketState):
+                key, value = self._buckets.prepare(state)
+                deletes = ()
+            else:
+                key, value = self._periods.prepare(state)
+                deletes = tuple(self._periods.superseded_shifts((state,)))
+            self._db.write_raw({key: value}, deletes)
 
     def commit_kpi_state(self, request: KPIStateCommit) -> KPICheckpoint:
         if request.result_version >= (1 << 64):
@@ -334,6 +338,7 @@ class StateStore:
                 key, raw = self._periods.prepare(period)
                 _reserve(puts, key, raw)
             deletes = [prefix("kpi_reset", kpi)] if reset_version is not None else []
+            deletes.extend(self._periods.superseded_shifts(request.periods))
             for item in request.dirty_to_clear:
                 key = dirty_key(kpi, formula, item.dimensions, item.bucket_start)
                 replacement = bucket_updates.get(key)
@@ -571,13 +576,17 @@ class StateStore:
                         key, raw = previous_row
                         previous_row = current_row
                         # The last record in each series may be its restart anchor.
-                        if key[:-8] != current_row[0][:-8]:
+                        if namespace == "bucket_state" and key[:-8] != current_row[0][:-8]:
                             continue
                         state: TimeBucketState | PeriodState = (
                             unpack_model(raw, TimeBucketState)
                             if namespace == "bucket_state"
                             else unpack_model(raw, PeriodState)
                         )
+                        if isinstance(state, PeriodState) and not current_row[0].startswith(
+                            period_series(state)
+                        ):
+                            continue
                         end = (
                             state.bucket_end
                             if isinstance(state, TimeBucketState)

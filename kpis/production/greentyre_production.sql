@@ -11,6 +11,7 @@ base AS (
     INNER JOIN SMARTMESBTP.dbo.wcMaster AS wc ON wc.iD = p.wcID
     LEFT  JOIN SMARTMESBTP.dbo.recipeMaster AS rm ON rm.iD = p.recipeID
     WHERE p.dtandTime >= :period_start AND p.dtandTime < :period_end
+      AND COALESCE(p.manningID, 0) <> 1844   /* manual re-barcode of a damaged barcode is not production (plant confirmed 15-Dec-2026) */
 ),
 labelled AS (
     SELECT machine_no, item_code, barcode, product_type_size AS product_type

@@ -151,5 +151,5 @@ def validate_read_only(tree: exp.Expression) -> None:
                 continue
             if isinstance(node, exp.Anonymous) or name not in _FUNCTIONS:
                 raise UnsupportedSQLError(
-                    f"Function is outside the supported analytical set: {node.key}"
+                    f"Function is outside the supported analytical set: {name}"
                 )

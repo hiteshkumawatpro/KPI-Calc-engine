@@ -114,8 +114,25 @@
           <li>In Postman, choose Bearer Token under Authorization. In curl, use the header shown below. Substitute your token and URL-encode parameter values.</li>
         </ol>
         <h3>Saved KPI results</h3>
-        <pre id="api-kpi-command"></pre>
-        <p>Use a single production date or inclusive <code>from</code> and <code>to</code> dates. Choose shift A, B, C, or all. Use <code>next_offset</code> and the same <code>result_version</code> to continue.</p>
+        <pre id="api-kpi-catalog-command"></pre>
+        <p><code>GET /api/v1/results</code> returns the saved rows for a KPI and shift. Use a single production date or inclusive <code>from</code> and <code>to</code> dates.</p>
+        <form id="api-results-request" aria-label="Build a paginated KPI results request">
+          <div class="form-row">
+            <label>KPI<select id="api-results-kpi" required></select></label>
+            <label>Production date<input id="api-results-date" type="date"></label>
+            <label>Shift<select id="api-results-shift"></select></label>
+            <label>Rows per page<input id="api-results-limit" type="number" min="1" max="1000" step="1" value="1000" required></label>
+          </div>
+          <div class="form-row">
+            <label>Offset<input id="api-results-offset" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="19" value="0" required></label>
+            <label>Result version<input id="api-results-version" type="text" inputmode="numeric" pattern="[1-9][0-9]*" maxlength="20" placeholder="From the previous response"></label>
+          </div>
+        </form>
+        <p id="api-results-request-help" class="muted" role="status"></p>
+        <label>curl request<textarea id="api-kpi-command" rows="3" readonly spellcheck="false"></textarea></label>
+        <button id="api-results-copy" type="button" disabled>Copy request</button>
+        <p>Start at offset 0. For the next page, use the response’s <code>from</code> as the production date and enter its <code>next_offset</code> and <code>result_version</code>. Keep the same KPI and shift. Stop when <code>next_offset</code> is <code>null</code>.</p>
+        <p><code>total_rows</code> counts all matches. <code>returned_rows</code> counts this page. <code>page_count</code> uses the requested row limit. The response-size cap can shorten a page.</p>
         <h3>Raw DuckDB rows</h3>
         <pre id="api-raw-command"></pre>
         <p>Start DuckDB from the portal. Use the table list to find its four identifiers. For more rows, pass <code>next_offset</code> as <code>offset</code> and include the returned <code>version</code>. Tables without a staged primary key return only the first page.</p>

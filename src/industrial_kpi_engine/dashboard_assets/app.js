@@ -524,6 +524,9 @@ function renderCatalog() {
   $("duck-interval").value = catalog.sync_interval;
   options("results-kpi", catalog.kpis.filter(item => item.registered).map(item => item.id));
   options("results-shift", catalog.shifts, "All shifts");
+  options("api-results-kpi", catalog.kpis.filter(item => item.registered).map(item => item.id));
+  options("api-results-shift", catalog.shifts, "All shifts");
+  renderApiResultsRequest();
   options("query-source", catalog.sources.map(source => source.id), "Auto-detect from SQL");
   renderQueryDatabases();
   $("query-period-help").textContent =
@@ -641,14 +644,56 @@ function renderApiStatus() {
   const base = address || "http://SERVER_IP:8767";
   $("api-health").href = base + "/health";
   const curl = 'curl -H "Authorization: Bearer YOUR_TOKEN" ';
-  $("api-kpi-command").textContent = [
-    curl + '"' + base + '/api/v1/kpis"',
-    curl + '"' + base + '/api/v1/results?kpi=KPI_ID&date=YYYY-MM-DD&shift=A"',
-  ].join("\n");
+  $("api-kpi-catalog-command").textContent = curl + '"' + base + '/api/v1/kpis"';
+  renderApiResultsRequest();
   $("api-raw-command").textContent = [
     curl + '"' + base + '/api/v1/duckdb/tables"',
     curl + '"' + base + '/api/v1/duckdb/rows?source_id=SOURCE&database=DB&schema=dbo&table=TABLE"',
   ].join("\n");
+}
+
+function renderApiResultsRequest() {
+  const form = $("api-results-request");
+  const date = $("api-results-date");
+  const offset = $("api-results-offset").value;
+  const version = $("api-results-version");
+  const continuing = /[1-9]/.test(offset);
+  date.required = continuing;
+  version.required = continuing;
+  let error = "";
+  if (continuing && (!date.value || !version.value)) {
+    error = "Enter the production date and result version from the previous page.";
+  } else if (!form.checkValidity()) {
+    error = "Choose a KPI and enter valid pagination values. The page limit is 1,000 rows.";
+  } else if (BigInt(offset) >= 2n ** 63n || (version.value && BigInt(version.value) >= 2n ** 64n)) {
+    error = "The offset or result version exceeds the API range.";
+  }
+  const base = status.api?.url || catalog.results_api_url || "http://SERVER_IP:8767";
+  const endpoint = url("api/v1/results", {
+    kpi: $("api-results-kpi").value, date: date.value, shift: $("api-results-shift").value || "all",
+    limit: $("api-results-limit").value, offset, result_version: version.value
+  });
+  const command = error ? "" : `curl -H "Authorization: Bearer YOUR_TOKEN" "${base}/${endpoint}"`;
+  const output = $("api-kpi-command");
+  if (output.value !== command) output.value = command;
+  $("api-results-copy").disabled = !command;
+  $("api-results-request-help").textContent = error;
+  $("api-results-request-help").hidden = !error;
+}
+
+async function copyApiResultsRequest() {
+  const output = $("api-kpi-command");
+  if (!output.value) return;
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(output.value);
+      notice("API request copied.");
+      return;
+    }
+  } catch {}
+  output.focus();
+  output.select();
+  notice("API request selected. Copy the highlighted command.");
 }
 
 function accessTable(target, labels, rows) {
@@ -755,13 +800,19 @@ async function loadSavedQuery(offset = 0, filters = {
   $("saved-query-rows").replaceChildren();
   try {
     const result = await api(url("results-page", {...filters, offset, limit: 50}));
-    savedQuery = {filters, offset, previous, next: result.next_offset};
+    if (filters.result_version != null && filters.result_version !== result.result_version) {
+      summary.textContent = "Saved results changed. Run the query again to start from the first page.";
+      return;
+    }
+    const pageFilters = {kpi: filters.kpi, shift: filters.shift, from: result.from, to: result.to,
+      result_version: result.result_version};
+    savedQuery = {filters: pageFilters, offset, previous, next: result.next_offset};
     const columns = [...new Set(result.shifts.flatMap(shift => shift.rows.flatMap(Object.keys)))];
     const rows = result.shifts.flatMap(shift => shift.rows.map(row => [
       shift.production_date, shift.shift, ...columns.map(column => row[column])
     ]));
     summary.textContent = result.result_version == null ? "No saved result for this KPI." :
-      `${rows.length} rows shown · Result version ${result.result_version}`;
+      `${rows.length} of ${result.total_rows ?? rows.length} rows shown · Result version ${result.result_version}`;
     table("saved-query-rows", ["Production date", "Saved shift", ...columns], rows, "No rows match these filters.");
     $("saved-query-prev").disabled = previous.length === 0;
     $("saved-query-next").disabled = result.next_offset == null;
@@ -793,7 +844,7 @@ function showShifts(target, shifts, filters) {
     shifts.map(shift => [shift.production_date, shift.shift, stamp(shift.data_from),
       stamp(shift.data_before), shift.rows, stamp(shift.calculated_at), shift.source_version,
       filters ? button("View", async () => {
-        selectedShift = {...filters, start: shift.start};
+        selectedShift = {...filters, start: shift.start, period_id: shift.period_id};
         rowOffset = 0;
         $("row-search").value = "";
         $("detail-title").textContent = shift.production_date + " · " + shift.shift;
@@ -1371,6 +1422,9 @@ on("config-form", "submit", async () => {
 on("results-form", "submit", loadResults);
 $("api-toggle").addEventListener("click", () => run(toggleApi));
 $("api-hide-token").addEventListener("click", hideApiToken);
+$("api-results-request").addEventListener("input", renderApiResultsRequest);
+$("api-results-request").addEventListener("submit", event => event.preventDefault());
+$("api-results-copy").addEventListener("click", copyApiResultsRequest);
 $("api-user-form").addEventListener("submit", event => {
   event.preventDefault();
   run(async () => {

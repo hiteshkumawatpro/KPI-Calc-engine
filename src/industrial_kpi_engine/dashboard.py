@@ -583,7 +583,7 @@ class Dashboard:
             return read_saved_results(config, calendar, ResultsQuery.parse(query, calendar))
         if route == "/api/results":
             query = {key: value for key, value in query.items()
-                     if key in {"kpi", "from", "to", "shift", "start", "search", "offset"}}
+                     if key in {"kpi", "from", "to", "shift", "start", "period_id", "search", "offset"}}
             from industrial_kpi_engine.runtime_ipc import LocalEngineStopped
 
             try:

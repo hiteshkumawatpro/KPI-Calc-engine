@@ -71,8 +71,8 @@ With the default loopback binding, remote operators can use an SSH local port fo
   zero between cycles.
 - **RocksDB results** filters saved shifts by KPI, production date and shift, and pages
   through the rows of a selected result.
-- **APIs** shows the saved KPI results API address, links to its endpoints, and turns its
-  listener on or off without interrupting DuckDB or calculation.
+- **APIs** shows the data API address, manages listener access, and builds copyable KPI
+  results requests with page size, offset, and result version.
 - **Query testing** runs a read-only SELECT on a configured source. Choose **DuckDB KPI SQL**
   to paste a saved KPI query, or **SQL Server** to enter native SQL. Keep
   `:period_start` and `:period_end` in the query and select both datetimes in the site's timezone.
@@ -101,7 +101,8 @@ For a table with an event timestamp, **Periodic keyed polling** also works with 
 unchecked. Each poll then reconciles only the configured retention window.
 Updates and deletes from the source still apply for mirrored tables. When converting a rolling
 poll, restart DuckDB to reconcile the full table using the existing poll cadence. Changing
-retention on an initialized native CDC table requires an explicit new baseline.
+retention days or timezone on an initialized bounded CDC table requires a new baseline.
+A production-day start change keeps the committed coverage floor until the new cutoff advances it.
 
 When a KPI needs more columns from a configured table, discovery lists the SQL dependencies,
 the configured projection, any published DuckDB projection reported by replication, and the
@@ -162,10 +163,13 @@ engine's local IPC while that service owns RocksDB.
   range of up to 31 production dates. With no date filter, the API uses the current production date.
 
 Responses group rows by shift and include each shift's queried data bounds and calculation time.
-Use `limit` (default 100, maximum 500) and the returned `next_offset` to read subsequent pages.
-A null `next_offset` means there are no more matching rows. Check `result_version` for KPI
-recalculations between pages. Pass that value as `result_version` on subsequent requests to get
-HTTP 409 if the KPI changed. Decimals and integers outside JavaScript's exact integer range
+Use `limit` (default 100, maximum 1,000) and start at `offset=0`. The response includes
+`total_rows`, `returned_rows`, and `page_count` based on the requested row limit. If the
+4 MiB row-data cap shortens a page, the actual number of requests may be higher.
+Pass the previous response's `next_offset` as `offset` and its `result_version` on each
+subsequent request. Keep the KPI, shift, and returned `from` and `to` dates fixed.
+Stop when `next_offset` is null. HTTP 409 means a newer result has been saved, so restart
+at offset zero. Decimals and integers outside JavaScript's exact integer range
 are returned as strings. Results use the active formula version. Empty matches return an empty
 `shifts` array.
 
@@ -293,6 +297,9 @@ With `cutoff_days: 2`, a cycle at 14:30 queries the preceding 48 hours. It clips
 shift at 14:30 two days earlier and the current shift at 14:30 or the end of available
 staged coverage, whichever comes first. It queries all shifts between them and skips future
 shifts. Each shift key holds its latest result, which may cover only part of the shift.
+When shift times change, restart DuckDB and Calengine with the same shift IDs. A recalculated
+shift replaces the saved result for the same production date and shift ID. Older dates
+keep their saved schedule and values.
 
 Eligible subqueries share a bounded in-memory Arrow cache during each cycle. The scheduled
 calculator writes results to RocksDB. Existing historical records and Kafka topics are

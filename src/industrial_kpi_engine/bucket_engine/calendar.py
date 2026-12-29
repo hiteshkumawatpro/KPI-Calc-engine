@@ -32,14 +32,18 @@ class ProductionCalendar:
         self._shifts = tuple(sorted(shifts.shifts, key=lambda shift: self._offset(shift.start)))
         if allow_gaps:
             prior_end = timedelta(0)
-            for shift in self._shifts:
+            for index, shift in enumerate(self._shifts):
                 start, end = self._offset(shift.start), self._offset(shift.end)
                 if end <= start:
                     end += timedelta(days=1)
-                if start < prior_end or end > timedelta(days=1):
+                if end > timedelta(days=1):
                     raise ConfigurationError(
-                        "Shifts overlap or extend past the next production day"
+                        f"{shift.name} ({shift.start}–{shift.end}) extends past "
+                        f"calendar.production_day_start ({self.day_start})"
                     )
+                if start < prior_end:
+                    previous = self._shifts[index - 1]
+                    raise ConfigurationError(f"{previous.name} overlaps {shift.name}")
                 prior_end = end
             return
         if self._shifts[0].start != self.day_start or any(

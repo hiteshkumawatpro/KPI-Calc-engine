@@ -660,12 +660,10 @@ class SynchronizationManager:
             (key,),
         )
         days = override.retention_days if override else None
+        # The persisted start is the coverage floor. A day-start change can
+        # move the intended cutoff earlier, but pruning only advances this floor.
         if bool(retained) != bool(days) or (
-            retained
-            and (
-                retained[0][1:] != (days, self.config.calendar.timezone)
-                or retained[0][0].time() != self.config.calendar.production_day_start
-            )
+            retained and retained[0][1:] != (days, self.config.calendar.timezone)
         ):
             raise ResyncRequired("Replication retention changed; initialize again with --replace")
         history_start = override.hybrid_history_start if override else None

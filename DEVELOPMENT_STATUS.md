@@ -4,9 +4,18 @@ The **APIs** tab manages consumer accounts and scoped bearer tokens with finite 
 validity on both localhost and LAN dashboard addresses. The data listener requires a token
 for saved KPI results and registered DuckDB rows.
 Raw pages use the replication owner's read-only table viewer.
+KPI result pages support up to 1,000 rows, row counts and versioned offsets. The
+calculator reuses shift metadata by saved commit for follow-up pages.
+The APIs tab builds copyable requests for first and subsequent KPI result pages.
 
 Source checkouts include a starter configuration and dependency manifest.
 Site configuration, virtual environments and runtime stores stay local.
+
+The [service architecture](docs/ARCHITECTURE.md) and
+[data flow diagram](docs/kpi-calc-architecture.png) cover ingestion modes,
+table-level commits, the shift worker queue, caching, RocksDB and the read API.
+The [standalone HTML export](docs/kpi-calc-uml.html) includes a horizontal UML
+component view and the detailed data flow poster.
 
 ## Rolling shift calculation
 
@@ -27,14 +36,28 @@ Site configuration, virtual environments and runtime stores stay local.
   queries shift intervals clipped to the trailing `cutoff_days * 24` hours.
   One pinned version and a bounded Arrow subquery cache are shared across KPIs in each cycle.
 - Shift results and per-KPI checkpoints commit together in RocksDB under the existing
-  `variable_shift` keys. Earlier results remain readable at their last saved values.
+  `variable_shift` category. Each recalculated production date and shift ID replaces its
+  prior stored start times in the same batch. Date filters use the saved production
+  dates so older shifts remain readable after a schedule change.
+- The dashboard and results API show one historical result per production shift.
+  When older copies exist, they prefer complete coverage or the widest available partial interval.
+- Calendar validation identifies the conflicting shift or production-day boundary.
+  Bounded CDC tables keep their committed coverage and checkpoints when the production
+  day start changes, with retention pruning advancing only when staged coverage permits.
 - Scheduled yearly and monthly SQL, historical backfill, finalization, and Kafka publication have
   been removed from the calculator. It starts without a historical baseline.
 - A scheduled KPI uses one DuckDB SQL file. The scheduler has no level selector or per-KPI
   dialect setting. Legacy reporting categories remain readable through the state CLI.
+- Cured and green tyre production use DuckDB-compatible null handling for their manual
+  re-barcode filters. Curing staging includes `curingpcr.userid` for that filter.
+  SQL discovery reports unsupported functions by name.
 - The production KPI library uses single DuckDB queries with engine-supplied shift bounds.
   Converted reports filter each event source directly so discovery can identify its timestamp.
   The curing and green tyre reports declare their `SMARTMESBTP` sources explicitly.
+- SMART Scrap and Rework use the configured shift labels and count distinct barcodes across
+  their original six breakdowns. Scrap resolves the latest defect area within the queried
+  shift window. Discover their `SMARTMESBTP` staging dependencies before enabling them.
+  The site configuration binds Scrap to all six of its staged source tables.
 - Bead Apex production uses the shift engine's SQL bindings and six declared sources.
   Both production tables and the persistent `MESInterface.dbo.BOM` replica now use CDC-only
   capture. The prior polling replicas were archived. The SmartIIOTQA lookups use keyed polls
